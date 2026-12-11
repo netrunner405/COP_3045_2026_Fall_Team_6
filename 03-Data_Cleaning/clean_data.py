@@ -129,11 +129,23 @@ def main():
         output_file = Path(__file__).resolve().parent / "clean_data.csv"
         cleaned_data.to_csv(output_file, index=False)
         print("\nClean data saved to:", output_file)
-    except NameError as error:
-        print(f"Name error while processing data: {error}. Check variable and function names.")
+    except FileNotFoundError as error:
+        print(f"Data file not found: {error.filename}")
+        raise SystemExit(1) from error
+    except pd.errors.EmptyDataError as error:
+        print(f"The data file is empty or has no readable columns: {error}")
+        raise SystemExit(1) from error
+    except pd.errors.ParserError as error:
+        print(f"Could not parse the data file as a valid CSV: {error}")
         raise SystemExit(1) from error
     except TypeError as error:
         print(f"Data type error while validating data: {error}")
+        raise SystemExit(1) from error
+    except ValueError as error:
+        print(f"Invalid data encountered while processing: {error}")
+        raise SystemExit(1) from error
+    except OSError as error:
+        print(f"Could not read or write the data file: {error}")
         raise SystemExit(1) from error
 
 
