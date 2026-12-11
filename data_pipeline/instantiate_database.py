@@ -6,7 +6,6 @@ from sqlalchemy.exc import SQLAlchemyError
 
 from .data_collection import BASE_DIR, RAW_DATA_DIR, load_datasets
 
-
 DATABASE_PATH = BASE_DIR / "02-Database" / "project.db"
 
 

@@ -1,8 +1,7 @@
 from pathlib import Path
 
 from .data_collection import combine_datasets, save_dataset
-from .instantiate_database import F1Database, DATABASE_PATH
-
+from .instantiate_database import DATABASE_PATH, F1Database
 
 OUTPUT_FILE = DATABASE_PATH.parent / "consolidated_data_database.csv"
 

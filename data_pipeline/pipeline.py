@@ -1,14 +1,6 @@
-from .data_collection import (
-    RAW_DATA_DIR,
-    load_datasets,
-    combine_datasets,
-    save_dataset
-)
-from .instantiate_database import F1Database, DATABASE_PATH
-from .create_analytical_dataset import (
-    create_analytical_dataset,
-    OUTPUT_FILE
-)
+from .create_analytical_dataset import OUTPUT_FILE, create_analytical_dataset
+from .data_collection import RAW_DATA_DIR, combine_datasets, load_datasets, save_dataset
+from .instantiate_database import DATABASE_PATH, F1Database
 
 
 def run_pipeline() -> None:
