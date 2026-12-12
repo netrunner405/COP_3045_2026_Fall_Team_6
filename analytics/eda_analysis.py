@@ -4,23 +4,53 @@ import pandas as pd
 
 
 def load_data(data_file: Path) -> pd.DataFrame:
-    """Load the cleaned F1 dataset from a CSV file."""
+    """Load the cleaned F1 dataset from a CSV file.
+
+    Args:
+        data_file: Path to the cleaned CSV dataset.
+
+    Returns:
+        A DataFrame containing the race results.
+
+    Raises:
+        FileNotFoundError: If the dataset does not exist.
+        ValueError: If the CSV is empty, malformed, or incorrectly encoded.
+        OSError: If the dataset cannot be accessed.
+    """
     try:
-        return pd.read_csv(data_file, low_memory=False)
+        data = pd.read_csv(data_file, low_memory=False)
+
+        if data.empty:
+            raise ValueError(
+                f"Dataset contains no records: {data_file}"
+            )
+
+        return data
+
     except FileNotFoundError as error:
         raise FileNotFoundError(
             f"Cleaned dataset not found: {data_file}"
         ) from error
-    except (pd.errors.EmptyDataError, pd.errors.ParserError) as error:
+
+    except (
+        pd.errors.EmptyDataError,
+        pd.errors.ParserError,
+        UnicodeDecodeError
+    ) as error:
         raise ValueError(
             f"Unable to read dataset: {data_file}"
+        ) from error
+
+    except OSError as error:
+        raise OSError(
+            f"Unable to access dataset: {data_file}"
         ) from error
 
 
 class RaceAnalysis:
     """Perform exploratory data analysis on F1 race results."""
 
-    def __init__(self, data: pd.DataFrame):
+    def __init__(self, data: pd.DataFrame) -> None:
         """Initialize and validate the race dataset."""
         required_columns = [
             "season", "driverId", "constructorId",
@@ -156,7 +186,7 @@ class RaceAnalysis:
             ))
         ].copy()
 
-    def calculate_correlations(self) -> dict:
+    def calculate_correlations(self) -> dict[str, float | int]:
         """Calculate correlations between starting and race positions."""
         race_positions = self._data[
             (self._data["grid"] > 0) &
