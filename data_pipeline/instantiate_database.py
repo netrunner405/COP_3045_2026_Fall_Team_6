@@ -6,7 +6,6 @@ from sqlalchemy.exc import SQLAlchemyError
 
 from .data_collection import BASE_DIR, RAW_DATA_DIR, load_datasets
 
-
 DATABASE_PATH = BASE_DIR / "02-Database" / "project.db"
 
 
@@ -23,13 +22,26 @@ class F1Database:
     def create_tables(
         self, datasets: dict[str, pd.DataFrame]
     ) -> None:
-        """Create or replace database tables using the supplied datasets."""
+        """Create or replace database tables using supplied datasets.
 
+        Args:
+            datasets: Dictionary containing the required DataFrames.
+
+        Raises:
+            ValueError: If a required dataset is missing.
+            TypeError: If a required dataset is not a DataFrame.
+            RuntimeError: If database tables cannot be created.
+        """
         required_tables = ["races", "drivers", "race_results"]
 
         for name in required_tables:
             if name not in datasets:
                 raise ValueError(f"Missing required dataset: {name}")
+
+            if not isinstance(datasets[name], pd.DataFrame):
+                raise TypeError(
+                    f"Dataset '{name}' must be a pandas DataFrame."
+                )
 
         try:
             with self._engine.begin() as connection:
@@ -41,20 +53,28 @@ class F1Database:
                         index=False
                     )
 
-        except SQLAlchemyError as error:
+        except (SQLAlchemyError, ValueError) as error:
             raise RuntimeError(
                 f"Unable to create database tables: {error}"
             ) from error
 
-    def read_tables(self) -> dict[str, pd.DataFrame]:
-        """Retrieve the Formula 1 tables as Pandas DataFrames."""
 
+    def read_tables(self) -> dict[str, pd.DataFrame]:
+        """Retrieve the Formula 1 tables as pandas DataFrames.
+
+        Returns:
+            A dictionary mapping table names to DataFrames.
+
+        Raises:
+            FileNotFoundError: If the database file does not exist.
+            RuntimeError: If the required tables cannot be read.
+        """
         if not self._database_path.is_file():
             raise FileNotFoundError(
                 f"Database not found: {self._database_path}"
             )
 
-        datasets = {}
+        datasets: dict[str, pd.DataFrame] = {}
 
         try:
             with self._engine.connect() as connection:
