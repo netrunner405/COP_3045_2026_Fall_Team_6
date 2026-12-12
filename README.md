@@ -27,72 +27,56 @@ The current cleaned dataset covers 2015–2024 and contains 4,219 driver-race
 entries across 209 races, 53 drivers, and 18 constructors. These figures
 describe the included files and may change if the inputs are updated.
 
-**Source attribution:** The original external dataset provider, download links,
-and licensing information still need to be confirmed and added by the team.
-The included CSV filenames alone do not establish their source.
+The original dataset provider, download links, and licensing information still need team confirmation.
 
-## Repository structure
+## Quick start
 
-```text
-00-Raw_data/          Source CSVs and a consolidated CSV
-01-Data_collection/   Script to read and combine the source CSVs
-02-Database/          SQLite creation, analytical dataset script, and outputs
-03-Data_Cleaning/     Cleaning script and locally generated clean_data.csv
-04-EDA/               EDA script and summary CSVs
-05-Visualizations/    Chart/report script, instructions, and generated outputs
-environment.yml      Portable Conda environment specification
-```
-
-## Environment setup
-
-The application requires Python, pandas, SQLAlchemy, and matplotlib. Charts
-use a noninteractive rendering backend, so no graphical desktop is required.
-
-Create and activate the shared environment from the repository root:
+From the repository root, create and activate the Conda environment and run the application.
 
 ```sh
 conda env create -f environment.yml
 conda activate cop3045
+python main.py
 ```
 
-## Run the project
+The `cop3045` environment uses Python 3.12 and `conda-forge`. The environment file pins pandas, NumPy, Matplotlib, SQLAlchemy, pytest, and Ruff. If you already have the environment, run `conda env update -n cop3045 -f environment.yml` to bring it in line with the current specification. Report generation runs without a graphical desktop.
 
-Run the following commands from the repository root, in order:
+`python main.py` runs the pipeline in order and prints the final PDF path. Rerunning it replaces the generated files and refreshes the SQLite tables.
+
+| Stage | Outputs |
+| --- | --- |
+| Collect and combine the source CSVs | [`00-Raw_data/consolidated_data.csv`](00-Raw_data/consolidated_data.csv) |
+| Populate SQLite and export the analytical dataset | [`02-Database/project.db`](02-Database/project.db) and [`02-Database/consolidated_data_database.csv`](02-Database/consolidated_data_database.csv) |
+| Clean the analytical dataset | [`03-Data_Cleaning/clean_data.csv`](03-Data_Cleaning/clean_data.csv) |
+| Run exploratory data analysis | Nine summary CSVs in [`04-EDA/outputs/`](04-EDA/outputs/) |
+| Generate the report and charts | [PDF report](05-Visualizations/outputs/f1_visualizations.pdf) and four PNG charts in [`05-Visualizations/outputs/`](05-Visualizations/outputs/) |
+
+## Repository structure
+
+| Path | Role |
+| --- | --- |
+| [`main.py`](main.py) | Runs the complete workflow |
+| [`data_pipeline/`](data_pipeline/) | Loads and validates source data, manages the SQLite database, exports the analytical dataset, and cleans it |
+| [`analytics/`](analytics/) | Implements `RaceAnalysis` and the `run_eda` entry point |
+| [`f1_analysis/`](f1_analysis/) | Implements `ReportGenerator` and the reusable chart functions |
+| [`tests/`](tests/) | Contains the data-merge unit tests |
+| [`environment.yml`](environment.yml) | Defines the shared Conda environment |
+
+## Data preparation
+
+The pipeline validates the required join columns and uses many-to-one left joins to preserve race-result rows without matching driver or race metadata. Duplicate driver or race keys on the lookup side cause the merge to fail. The CSV loader reports missing, unreadable, and malformed inputs with file-specific errors. `F1Database` loads the three source tables into SQLite, then the analytical export applies the same join logic to the database tables.
+
+Cleaning keeps seasons from 2015 onward, removes duplicate rows, fills missing numeric values with medians and missing text with `Unknown`, and converts selected columns to datetime, numeric, or string types. It validates the resulting column types. Invalid date and numeric values can become missing during conversion.
+
+## Tests
+
+With `cop3045` active, run the test suite from the repository root.
 
 ```sh
-python 02-Database/instantiate_database.py
-python 02-Database/create_analytical_dataset.py
-python 03-Data_Cleaning/clean_data.py
-python 04-EDA/eda_analysis.py
-python 05-Visualizations/create_visualizations.py
+python -m pytest -q
 ```
 
-The database script replaces the three SQLite tables using the input CSVs.
-The analytical dataset script combines those tables into a CSV. Cleaning
-creates `03-Data_Cleaning/clean_data.csv`; that generated file is not currently
-tracked in Git and must be created before EDA or visualization runs. EDA saves
-summary tables, and the final script automatically writes the PDF and charts.
-Rerunning replaces the corresponding generated outputs.
-
-The optional `01-Data_collection/data_collection.py` also combines the raw CSVs
-directly into `00-Raw_data/consolidated_data.csv`. The database workflow above
-reads the three source CSVs independently and does not require that extra step.
-
-Each stage currently runs separately. A single application entry point to
-automate all stages remains an integration task.
-
-## Data preparation and EDA
-
-The cleaning script keeps seasons from 2015 onward, removes duplicate rows,
-fills missing numerical values with medians and missing text with `Unknown`,
-and converts selected date and numerical columns. Invalid date or numerical
-conversions can still yield missing values. These are the implemented rules;
-the team should validate join keys, dataset completeness, and whether each
-imputation is appropriate before final submission.
-
-EDA generates numerical descriptive statistics, driver and constructor
-performance summaries, nationality and result-status counts and percentages,
-season counts, and a starting-position group comparison.
+The tests cover a successful merge, preservation of a result with an unmatched driver, and rejection of missing join columns.
 
 ## Exploratory Data Analysis (EDA)
 
@@ -115,7 +99,7 @@ The analysis uses 4,219 Formula 1 race-result records from the 2015–2024 seaso
 
 ### Key Findings
 
-- The correlation between starting grid position and recorded race position was **0.618** across the analyzed race results.
+- The Pearson correlation between starting grid position and recorded finishing position was **0.618** for entries with a positive grid position and a recorded finish position.
 - For 3,416 selected finisher records, the correlation increased to **0.761**, indicating a strong positive relationship.
 - Drivers starting in positions **1–5** had an average recorded finishing position of **3.67** and earned **14.94 points** on average.
 - Drivers starting in positions **16 or farther back** had an average recorded finishing position of **13.55** and earned **0.92 points** on average.
@@ -124,8 +108,8 @@ These results suggest that drivers starting closer to the front generally achiev
 
 ### Files
 
-- `04-EDA/eda_analysis.py` — Python script for numerical, categorical, and correlation analysis.
-- `04-EDA/outputs/` — Exported CSV summary tables containing the analysis results.
+- [`analytics/eda_analysis.py`](analytics/eda_analysis.py) implements numerical, categorical, and correlation analysis.
+- [`04-EDA/outputs/`](04-EDA/outputs/) contains the exported summary tables.
 
 ## Visualizations and report
 
@@ -140,30 +124,24 @@ and categorical tables, four charts, calculated findings, and limitations.
 | Starting versus finishing position | Explore the relationship using a density plot |
 | Average points by starting-position group | Compare mean points across grid groups |
 
-Individual PNG charts and the PDF are saved in `05-Visualizations/outputs/`.
-The report calculates its tables directly from the cleaned input; exported
-summary CSVs are maintained by EDA in `04-EDA/outputs/`.
-See the [visualization instructions](05-Visualizations/README.md) for details.
+The report calculates its tables directly from the cleaned CSV. To regenerate only the report and charts from an existing cleaned file, run the standalone script from the repository root.
 
-The grid analyses match the EDA filter: `grid > 0` and statuses `Finished`,
-`+1 Lap`, or `+2 Laps`. This excludes other finishers and non-finishers, so
-findings apply to that selected subset. Lower starting and finishing position
-numbers indicate better placements. Cumulative point rankings reflect both
-performance and participation and are not official championship standings.
-Observed relationships do not establish causation.
+```sh
+python 05-Visualizations/create_visualizations.py
+```
+
+Use `--input` to supply another cleaned CSV and `--output-dir` to choose the destination.
+
+The report’s grid charts use entries with `grid > 0`, a recorded finishing position, and a status of `Finished`, `+1 Lap`, or `+2 Laps`. Lower starting and finishing position numbers indicate better placements. The points rankings sum race points from the cleaned dataset and reflect both performance and participation.
 
 ## Team contributions and GitHub workflow
 
-| Team member | Contributions evidenced by the current repository |
+| Team member | Contributions |
 | --- | --- |
-| Alain Nammur (`netrunner405`) | Initial project setup, dataset consolidation, SQLite database, and analytical dataset pipeline |
-| Sarah Singh | EDA, summary tables, and starting-versus-finishing position analysis |
+| Alain Nammur (`netrunner405`) | Project setup, dataset consolidation, SQLite, analytical dataset, end-to-end integration, merge validation and tests, and Conda environment updates |
+| Sarah Singh | EDA, summary tables, starting-versus-finishing analysis, and the reusable `RaceAnalysis` implementation |
 | Drishti Sharma (`drishti8005-wq`) | Four visualizations, automated PDF report, report validation, and visualization documentation |
-| Cleaning contributor — name to confirm | Data cleaning script; the original commit currently uses the placeholder author `Your Name` |
-
-The team should confirm this table and update it as remaining work is completed.
-Original commits and PRs provide contribution evidence even when a commit email
-is not linked to a GitHub account.
+| `Selahnga` (commits by `Mlandzelalanga`) | Data cleaning, type validation, and error handling |
 
 Develop changes on feature branches, commit and push them, and open pull
 requests for team review before merging into `main`. Configure commit names
@@ -175,7 +153,7 @@ scope before merging.
 
 - Confirm dataset sources and licensing, join correctness, and cleaning rules.
 - Verify a fresh Conda setup using `environment.yml` on the team's machines.
-- Add and verify a single command for the complete workflow.
+- Run `python main.py` and `python -m pytest -q` in the shared environment.
 - Review the report and merge approved changes through pull requests.
 - Record the approximately 10-minute presentation with all members explaining
   their contributions and a live demonstration of PDF generation.
