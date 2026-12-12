@@ -7,21 +7,44 @@ RAW_DATA_DIR = BASE_DIR / "00-Raw_data"
 
 
 def load_datasets(raw_data_dir: Path) -> dict[str, pd.DataFrame]:
-    """Load the original Formula 1 CSV datasets."""
-    datasets = {}
+    """Load the races, drivers, and race results CSV files.
+
+    Args:
+        raw_data_dir: Directory containing the required CSV files.
+
+    Returns:
+        A dictionary mapping dataset names to pandas DataFrames.
+
+    Raises:
+        FileNotFoundError: If a required dataset is missing.
+        ValueError: If a dataset cannot be parsed or decoded.
+        OSError: If a dataset cannot be accessed or read.
+    """
+    datasets: dict[str, pd.DataFrame] = {}
 
     for name in ["races", "drivers", "race_results"]:
         file_path = raw_data_dir / f"{name}.csv"
 
         try:
             datasets[name] = pd.read_csv(file_path)
-        except FileNotFoundError:
+
+        except FileNotFoundError as error:
             raise FileNotFoundError(
                 f"Required dataset not found: {file_path}"
-            )
-        except (pd.errors.EmptyDataError, pd.errors.ParserError) as error:
+            ) from error
+
+        except (
+            pd.errors.EmptyDataError,
+            pd.errors.ParserError,
+            UnicodeDecodeError
+        ) as error:
             raise ValueError(
                 f"Unable to read dataset: {file_path}"
+            ) from error
+
+        except OSError as error:
+            raise OSError(
+                f"Unable to access dataset: {file_path}"
             ) from error
 
     return datasets
@@ -32,8 +55,21 @@ def combine_datasets(
     drivers: pd.DataFrame,
     races: pd.DataFrame
 ) -> pd.DataFrame:
-    """Combine race results, driver information, and race details."""
+    """Combine race results, driver information, and race details.
 
+    Args:
+        race_results: DataFrame containing individual race results.
+        drivers: DataFrame containing driver information.
+        races: DataFrame containing race details.
+
+    Returns:
+        A consolidated DataFrame containing all race results
+        with their corresponding driver and race information.
+
+    Raises:
+        ValueError: If required columns are missing or merge
+            keys are invalid.
+    """
     if not {"driverId", "season", "round"}.issubset(race_results.columns):
         raise ValueError("Race results are missing required columns.")
 
@@ -43,28 +79,45 @@ def combine_datasets(
     if not {"season", "round"}.issubset(races.columns):
         raise ValueError("Races dataset is missing season or round.")
 
-    consolidated = race_results.merge(
-        drivers,
-        on="driverId",
-        how="left"
-    )
+    try:
+        consolidated = race_results.merge(
+            drivers,
+            on="driverId",
+            how="left",
+            validate="many_to_one"
+        )
 
-    race_extra_columns = [
-        col for col in races.columns
-        if col not in consolidated.columns
-    ]
+        race_extra_columns = [
+            col for col in races.columns
+            if col not in consolidated.columns
+        ]
 
-    consolidated = consolidated.merge(
-        races[["season", "round"] + race_extra_columns],
-        on=["season", "round"],
-        how="left"
-    )
+        consolidated = consolidated.merge(
+            races[["season", "round"] + race_extra_columns],
+            on=["season", "round"],
+            how="left",
+            validate="many_to_one"
+        )
+
+    except pd.errors.MergeError as error:
+        raise ValueError(
+            f"Unable to combine datasets: {error}"
+        ) from error
 
     return consolidated
 
 
+
 def save_dataset(dataset: pd.DataFrame, output_file: Path) -> None:
-    """Save a DataFrame to a CSV file without its index."""
+    """Save a DataFrame to a CSV file without its index.
+
+    Args:
+        dataset: DataFrame containing the data to save.
+        output_file: Destination path for the CSV file.
+
+    Raises:
+        OSError: If the dataset cannot be written to the file.
+    """
     try:
         dataset.to_csv(output_file, index=False)
     except OSError as error:
